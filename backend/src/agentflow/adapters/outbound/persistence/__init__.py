@@ -1,0 +1,1 @@
+"""Persistence outbound adapters."""

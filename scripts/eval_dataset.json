@@ -1,0 +1,228 @@
+{
+  "documents": [
+    {
+      "title": "AgentFlow Architecture Overview",
+      "source_type": "markdown",
+      "content": "# AgentFlow Architecture Overview\n\nAgentFlow Studio is an AI-Native Full-Stack and LLMOps platform built with strict Hexagonal Architecture (Ports and Adapters), Domain-Driven Design (DDD), and Test-Driven Development (TDD).\n\nThe backend is structured into three isolated layers: `domain/` containing pure business entities (`Document`, `DocumentChunk`, `Query`, `AgentRun`), value objects (`Citation`, `TokenUsage`), and ports; `application/` containing use cases (`IngestDocumentUseCase`, `HybridSearchUseCase`, `RunAgentUseCase`); and `adapters/` implementing FastAPI REST/SSE inbound endpoints and PostgreSQL, Redis, LLM, and Webhook outbound integrations.\n\nThe frontend is a React 19 and TypeScript application bundled with Vite and Tailwind CSS, featuring document upload, SSE streaming chat with clickable citations, an agent trace inspector, and real-time LLMOps metrics."
+    },
+    {
+      "title": "Hybrid RAG and RRF Retrieval",
+      "source_type": "markdown",
+      "content": "# Hybrid RAG and RRF Retrieval\n\nAgentFlow Studio combines dense vector similarity and sparse lexical search inside PostgreSQL 16 with the `pgvector` extension. Dense retrieval computes cosine distance on 384-dimensional embeddings (`DeterministicEmbeddingAdapter` in CI, `nomic-embed-text` via Ollama or `BAAI/bge-small-en-v1.5` locally).\n\nLexical retrieval uses PostgreSQL native Full-Text Search (`tsvector` and `plainto_tsquery` with `ts_rank`). Both ranked candidate lists are merged using Reciprocal Rank Fusion (RRF) with smoothing constant `k=60`, ensuring exact keyword matches (such as error codes or acronyms) and semantic paraphrases both surface in the top-5 results."
+    },
+    {
+      "title": "LangGraph Agentic Workflow",
+      "source_type": "markdown",
+      "content": "# LangGraph Agentic Workflow\n\nThe agentic runtime uses a deterministic 3-node LangGraph `StateGraph`: `router`, `hybrid_rag`, and `webhook_tool`.\n\nFirst, the `router` node classifies incoming queries into either `rag` (documentary question answering) or `webhook` (operational SaaS action such as creating a ticket, sending an alert, or escalating to CRM).\n\nIn the `hybrid_rag` node, a mandatory citation guardrail enforces anti-hallucination: if retrieval returns zero chunks or no valid citations are attached, `CitationRequiredError` is raised and the `AgentRun` is marked as failed rather than returning an ungrounded answer."
+    },
+    {
+      "title": "Redis Semantic Cache",
+      "source_type": "markdown",
+      "content": "# Redis Semantic Cache\n\nTo reduce redundant LLM inference calls and lower tail latency, AgentFlow Studio uses a Redis-backed semantic cache (`RedisSemanticCacheAdapter`). Each incoming RAG query embedding is compared against recently cached query embeddings using cosine similarity.\n\nWhen the similarity score meets or exceeds the configured threshold (`0.92` by default) within the TTL window (`3600` seconds), the cached answer is returned immediately with `cache_hit=true`, bypassing the LLM generation step and saving prompt and completion tokens."
+    },
+    {
+      "title": "Webhook Idempotency and DLQ",
+      "source_type": "markdown",
+      "content": "# Webhook Idempotency and DLQ\n\nOperational actions routed to `webhook_tool` are dispatched through `RedisWebhookAdapter`, which guarantees at-most-once delivery semantics per `idempotency_key` stored in Redis with a 24-hour TTL.\n\nTransient HTTP failures (5xx responses or network timeouts) trigger exponential backoff retries (`base_delay_s * 2**attempt`, up to `max_retries=3`). If all retry attempts fail, the failed event payload is pushed to a Redis Dead-Letter Queue (DLQ) list for later inspection and replay."
+    },
+    {
+      "title": "LLMOps Observability",
+      "source_type": "markdown",
+      "content": "# LLMOps Observability\n\nAgentFlow Studio exposes Prometheus metrics at `/metrics` and ships with a pre-provisioned Grafana dashboard (`agentflow-overview.json`).\n\nTracked metrics include request counts by route and status, end-to-end latency histograms (used to compute P50 and P95 latency), prompt and completion token counters, semantic cache hit/miss counters, and webhook delivery/DLQ error counters."
+    }
+  ],
+  "queries": [
+    {
+      "id": "rag-01",
+      "question": "What are the three layers of the Hexagonal Architecture in AgentFlow Studio?",
+      "expected_route": "rag",
+      "expected_doc_title": "AgentFlow Architecture Overview",
+      "expected_keywords": ["domain", "application", "adapters"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-02",
+      "question": "Which frontend technologies are used to build the AgentFlow Studio UI?",
+      "expected_route": "rag",
+      "expected_doc_title": "AgentFlow Architecture Overview",
+      "expected_keywords": ["React", "TypeScript", "Vite"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-03",
+      "question": "What DDD entities exist in the domain layer?",
+      "expected_route": "rag",
+      "expected_doc_title": "AgentFlow Architecture Overview",
+      "expected_keywords": ["Document", "Query", "AgentRun"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-04",
+      "question": "How does Hybrid RAG combine dense vector search and lexical full-text search?",
+      "expected_route": "rag",
+      "expected_doc_title": "Hybrid RAG and RRF Retrieval",
+      "expected_keywords": ["Reciprocal Rank Fusion", "RRF", "pgvector"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-05",
+      "question": "What smoothing constant k is used in Reciprocal Rank Fusion?",
+      "expected_route": "rag",
+      "expected_doc_title": "Hybrid RAG and RRF Retrieval",
+      "expected_keywords": ["k=60", "RRF"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-06",
+      "question": "Which PostgreSQL mechanisms power lexical retrieval in AgentFlow?",
+      "expected_route": "rag",
+      "expected_doc_title": "Hybrid RAG and RRF Retrieval",
+      "expected_keywords": ["tsvector", "plainto_tsquery", "ts_rank"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-07",
+      "question": "What are the three nodes in the LangGraph StateGraph workflow?",
+      "expected_route": "rag",
+      "expected_doc_title": "LangGraph Agentic Workflow",
+      "expected_keywords": ["router", "hybrid_rag", "webhook_tool"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-08",
+      "question": "What happens when the mandatory citation guardrail finds zero chunks?",
+      "expected_route": "rag",
+      "expected_doc_title": "LangGraph Agentic Workflow",
+      "expected_keywords": ["CitationRequiredError", "failed"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-09",
+      "question": "What cosine similarity threshold does RedisSemanticCacheAdapter use by default?",
+      "expected_route": "rag",
+      "expected_doc_title": "Redis Semantic Cache",
+      "expected_keywords": ["0.92", "similarity"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-10",
+      "question": "How long are entries stored in the Redis semantic cache TTL window?",
+      "expected_route": "rag",
+      "expected_doc_title": "Redis Semantic Cache",
+      "expected_keywords": ["3600", "TTL"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-11",
+      "question": "How does the outbound SaaS dispatcher guarantee at-most-once delivery?",
+      "expected_route": "rag",
+      "expected_doc_title": "Webhook Idempotency and DLQ",
+      "expected_keywords": ["idempotency_key", "TTL"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-12",
+      "question": "What happens after all exponential backoff retries fail for an outbound event?",
+      "expected_route": "rag",
+      "expected_doc_title": "Webhook Idempotency and DLQ",
+      "expected_keywords": ["Dead-Letter Queue", "DLQ"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-13",
+      "question": "How many retries are configured by default for failed HTTP deliveries?",
+      "expected_route": "rag",
+      "expected_doc_title": "Webhook Idempotency and DLQ",
+      "expected_keywords": ["max_retries=3", "backoff"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-14",
+      "question": "Where does AgentFlow Studio expose Prometheus metrics?",
+      "expected_route": "rag",
+      "expected_doc_title": "LLMOps Observability",
+      "expected_keywords": ["/metrics", "Prometheus"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-15",
+      "question": "Which Grafana dashboard file is provisioned automatically?",
+      "expected_route": "rag",
+      "expected_doc_title": "LLMOps Observability",
+      "expected_keywords": ["agentflow-overview.json", "Grafana"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-16",
+      "question": "What LLMOps metrics are tracked by the observability stack?",
+      "expected_route": "rag",
+      "expected_doc_title": "LLMOps Observability",
+      "expected_keywords": ["latency", "token", "cache"],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "rag-cache-01",
+      "question": "What are the three layers of the Hexagonal Architecture in AgentFlow Studio?",
+      "expected_route": "rag",
+      "expected_doc_title": "AgentFlow Architecture Overview",
+      "expected_keywords": ["domain", "application", "adapters"],
+      "is_cache_candidate": true
+    },
+    {
+      "id": "rag-cache-02",
+      "question": "What smoothing constant k is used in Reciprocal Rank Fusion?",
+      "expected_route": "rag",
+      "expected_doc_title": "Hybrid RAG and RRF Retrieval",
+      "expected_keywords": ["k=60", "RRF"],
+      "is_cache_candidate": true
+    },
+    {
+      "id": "rag-cache-03",
+      "question": "What are the three nodes in the LangGraph StateGraph workflow?",
+      "expected_route": "rag",
+      "expected_doc_title": "LangGraph Agentic Workflow",
+      "expected_keywords": ["router", "hybrid_rag", "webhook_tool"],
+      "is_cache_candidate": true
+    },
+    {
+      "id": "rag-cache-04",
+      "question": "What cosine similarity threshold does RedisSemanticCacheAdapter use by default?",
+      "expected_route": "rag",
+      "expected_doc_title": "Redis Semantic Cache",
+      "expected_keywords": ["0.92", "similarity"],
+      "is_cache_candidate": true
+    },
+    {
+      "id": "wh-01",
+      "question": "Create a support ticket for the failing payment gateway",
+      "expected_route": "webhook",
+      "expected_doc_title": null,
+      "expected_keywords": [],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "wh-02",
+      "question": "Send an alert to the on-call team about high P95 latency",
+      "expected_route": "webhook",
+      "expected_doc_title": null,
+      "expected_keywords": [],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "wh-03",
+      "question": "Trigger a CRM webhook for the new enterprise lead",
+      "expected_route": "webhook",
+      "expected_doc_title": null,
+      "expected_keywords": [],
+      "is_cache_candidate": false
+    },
+    {
+      "id": "wh-04",
+      "question": "Escalate this incident to engineering immediately",
+      "expected_route": "webhook",
+      "expected_doc_title": null,
+      "expected_keywords": [],
+      "is_cache_candidate": false
+    }
+  ]
+}

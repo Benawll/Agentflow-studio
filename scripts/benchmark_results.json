@@ -1,0 +1,18 @@
+{
+  "total_documents": 6,
+  "total_chunks": 12,
+  "total_queries": 24,
+  "rag_queries": 20,
+  "webhook_queries": 4,
+  "recall_at_5": 0.95,
+  "citation_faithfulness": 1.0,
+  "routing_accuracy": 1.0,
+  "cache_hit_rate": 0.2,
+  "llm_call_reduction_pct": 20.0,
+  "cold_latency_p50_ms": 3.199,
+  "cold_latency_p95_ms": 4.813,
+  "warm_latency_p50_ms": 3.861,
+  "warm_latency_p95_ms": 4.167,
+  "overall_latency_p50_ms": 3.199,
+  "overall_latency_p95_ms": 4.167
+}
