@@ -3,11 +3,18 @@
 import hashlib
 import math
 import re
+import unicodedata
 from typing import Any
 
 import httpx
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def _strip_accents(text: str) -> str:
+    """Normalize Unicode text and remove combining diacritical marks."""
+    normalized = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in normalized if not unicodedata.combining(ch))
 
 
 class DeterministicEmbeddingAdapter:
@@ -25,7 +32,7 @@ class DeterministicEmbeddingAdapter:
     async def embed_text(self, text: str) -> tuple[float, ...]:
         """Compute a normalized deterministic embedding for a single text."""
         vec = [0.0] * self._dimensions
-        tokens = _TOKEN_RE.findall(text.lower())
+        tokens = _TOKEN_RE.findall(_strip_accents(text).lower())
         if not tokens:
             return tuple(vec)
 

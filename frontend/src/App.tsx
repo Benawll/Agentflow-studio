@@ -12,7 +12,31 @@ import type {
   TraceStep,
 } from "./types/agentflow";
 
+type ThemePreference = "system" | "light" | "dark";
+
+function getSystemPrefersDark(): boolean {
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function"
+  ) {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  return false;
+}
+
 export function App() {
+  const [theme, setTheme] = useState<ThemePreference>(() => {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.localStorage?.getItem === "function"
+    ) {
+      const saved = window.localStorage.getItem("agentflow-theme");
+      if (saved === "light" || saved === "dark" || saved === "system") {
+        return saved;
+      }
+    }
+    return "system";
+  });
   const [healthStatus, setHealthStatus] = useState<
     "checking" | "online" | "offline"
   >("checking");
@@ -41,6 +65,30 @@ export function App() {
       setMetricsLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const applyTheme = () => {
+      const isDark =
+        theme === "dark" || (theme === "system" && getSystemPrefersDark());
+      document.documentElement.classList.toggle("dark", isDark);
+    };
+
+    applyTheme();
+
+    if (typeof window.localStorage?.setItem === "function") {
+      window.localStorage.setItem("agentflow-theme", theme);
+    }
+
+    if (theme !== "system" || typeof window.matchMedia !== "function") {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    mediaQuery.addEventListener("change", applyTheme);
+    return () => {
+      mediaQuery.removeEventListener("change", applyTheme);
+    };
+  }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,44 +191,90 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold tracking-tight text-white">
-              AgentFlow Studio
-            </h1>
-            <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
-              LLMOps &amp; Hybrid RAG
-            </span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-slate-900 text-white dark:border-zinc-700 dark:bg-zinc-800">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                className="h-4 w-4"
+              >
+                <path
+                  d="M4 5.5h5v4H4v-4Zm7 5h5v4h-5v-4ZM9 7.5h2.5a1 1 0 0 1 1 1v2"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+                AgentFlow Studio
+              </h1>
+              <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                LLMOps · Hybrid RAG
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">API Status:</span>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
-                healthStatus === "online"
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                  : healthStatus === "offline"
-                    ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
-                    : "border-slate-700 bg-slate-800 text-slate-300"
-              }`}
-            >
+
+          <div className="flex items-center gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 dark:text-zinc-400">API</span>
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
                   healthStatus === "online"
-                    ? "bg-emerald-400"
+                    ? "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900 dark:bg-teal-950/60 dark:text-teal-300"
                     : healthStatus === "offline"
-                      ? "bg-rose-400"
-                      : "bg-slate-400"
+                      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300"
+                      : "border-slate-200 bg-slate-100 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
                 }`}
-              />
-              {healthStatus}
-            </span>
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    healthStatus === "online"
+                      ? "bg-teal-600 dark:bg-teal-400"
+                      : healthStatus === "offline"
+                        ? "bg-red-600 dark:bg-red-400"
+                        : "bg-slate-400 dark:bg-zinc-400"
+                  }`}
+                />
+                {healthStatus}
+              </span>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Theme preference"
+              className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-zinc-700 dark:bg-zinc-800"
+            >
+              {(["system", "light", "dark"] as const).map((option) => {
+                const isActive = theme === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setTheme(option)}
+                    className={`rounded px-2 py-0.5 font-medium capitalize transition ${
+                      isActive
+                        ? "bg-white text-slate-900 shadow-xs dark:bg-zinc-900 dark:text-zinc-100"
+                        : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+      <main className="mx-auto grid max-w-[1440px] grid-cols-1 gap-4 p-4 lg:grid-cols-12 lg:p-5">
         <div className="lg:col-span-3">
           <DocumentUploadPanel
             ingestedDocs={ingestedDocs}

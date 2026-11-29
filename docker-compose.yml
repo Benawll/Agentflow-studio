@@ -40,6 +40,8 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-deterministic}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3-flash-preview}
+      SEMANTIC_CACHE_THRESHOLD: ${SEMANTIC_CACHE_THRESHOLD:-0.70}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     ports:
       - "8000:8000"

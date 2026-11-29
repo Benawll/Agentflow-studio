@@ -82,7 +82,7 @@ class GeminiLLMAdapter:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-2.0-flash",
+        model: str = "gemini-3-flash-preview",
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         timeout_s: float = 30.0,
     ) -> None:

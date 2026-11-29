@@ -3,6 +3,7 @@
 import json
 import time
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
 
@@ -140,10 +141,23 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
     resolved_container = container or build_default_container()
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if resolved_container.postgres_store is not None:
+            await resolved_container.postgres_store.init_schema()
+        try:
+            yield
+        finally:
+            if resolved_container.redis_client is not None:
+                await resolved_container.redis_client.aclose()
+            if resolved_container.db_engine is not None:
+                await resolved_container.db_engine.dispose()
+
     app = FastAPI(
         title="AgentFlow Studio API",
         version="0.1.0",
         description="Hybrid RAG & Agentic LLMOps platform",
+        lifespan=lifespan,
     )
     app.state.container = resolved_container
 
@@ -272,7 +286,26 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
 
         async def event_stream() -> AsyncIterator[str]:
             t0 = time.perf_counter()
-            run = await resolved_container.agent_use_case.execute(query)
+            try:
+                run = await resolved_container.agent_use_case.execute(query)
+            except Exception as exc:
+                yield _format_sse(
+                    "done",
+                    {
+                        "run_id": "",
+                        "query_id": str(query.id),
+                        "status": "failed",
+                        "route": "rag",
+                        "token_usage": {
+                            "prompt_tokens": 0,
+                            "completion_tokens": 0,
+                            "total_tokens": 0,
+                        },
+                        "error_message": str(exc),
+                    },
+                )
+                return
+
             duration = time.perf_counter() - t0
             resolved_container.metrics.record_agent_run("/query/stream", run, duration)
 

@@ -3,32 +3,62 @@
     {
       "title": "AgentFlow Architecture Overview",
       "source_type": "markdown",
-      "content": "# AgentFlow Architecture Overview\n\nAgentFlow Studio is an AI-Native Full-Stack and LLMOps platform built with strict Hexagonal Architecture (Ports and Adapters), Domain-Driven Design (DDD), and Test-Driven Development (TDD).\n\nThe backend is structured into three isolated layers: `domain/` containing pure business entities (`Document`, `DocumentChunk`, `Query`, `AgentRun`), value objects (`Citation`, `TokenUsage`), and ports; `application/` containing use cases (`IngestDocumentUseCase`, `HybridSearchUseCase`, `RunAgentUseCase`); and `adapters/` implementing FastAPI REST/SSE inbound endpoints and PostgreSQL, Redis, LLM, and Webhook outbound integrations.\n\nThe frontend is a React 19 and TypeScript application bundled with Vite and Tailwind CSS, featuring document upload, SSE streaming chat with clickable citations, an agent trace inspector, and real-time LLMOps metrics."
+      "content": "# AgentFlow Architecture Overview\n\nAgentFlow Studio is an AI-Native Full-Stack and LLMOps platform built with strict Hexagonal Architecture (Ports and Adapters), Domain-Driven Design (DDD), and Test-Driven Development (TDD).\n\n## Backend Layers\n\nThe backend is structured into three isolated layers: `domain/` containing pure business entities (`Document`, `DocumentChunk`, `Query`, `AgentRun`), value objects (`Citation`, `TokenUsage`), and ports; `application/` containing use cases (`IngestDocumentUseCase`, `HybridSearchUseCase`, `RunAgentUseCase`); and `adapters/` implementing FastAPI REST/SSE inbound endpoints and PostgreSQL, Redis, LLM, and Webhook outbound integrations.\n\n## Frontend Stack\n\nThe frontend is a React 19 and TypeScript application bundled with Vite and Tailwind CSS, featuring document upload, SSE streaming chat with clickable citations, an agent trace inspector, and real-time LLMOps metrics."
     },
     {
       "title": "Hybrid RAG and RRF Retrieval",
       "source_type": "markdown",
-      "content": "# Hybrid RAG and RRF Retrieval\n\nAgentFlow Studio combines dense vector similarity and sparse lexical search inside PostgreSQL 16 with the `pgvector` extension. Dense retrieval computes cosine distance on 384-dimensional embeddings (`DeterministicEmbeddingAdapter` in CI, `nomic-embed-text` via Ollama or `BAAI/bge-small-en-v1.5` locally).\n\nLexical retrieval uses PostgreSQL native Full-Text Search (`tsvector` and `plainto_tsquery` with `ts_rank`). Both ranked candidate lists are merged using Reciprocal Rank Fusion (RRF) with smoothing constant `k=60`, ensuring exact keyword matches (such as error codes or acronyms) and semantic paraphrases both surface in the top-5 results."
+      "content": "# Hybrid RAG and RRF Retrieval\n\nAgentFlow Studio combines dense vector similarity and sparse lexical search inside PostgreSQL 16 with the `pgvector` extension.\n\n## Dense Vector Search\n\nDense retrieval computes cosine distance on 384-dimensional embeddings (`DeterministicEmbeddingAdapter` in CI, `nomic-embed-text` via Ollama or `BAAI/bge-small-en-v1.5` locally).\n\n## Lexical Search and RRF Fusion\n\nLexical retrieval uses PostgreSQL native Full-Text Search (`tsvector` and `plainto_tsquery` with `ts_rank`). Both ranked candidate lists are merged using Reciprocal Rank Fusion (RRF) with smoothing constant `k=60`, ensuring exact keyword matches (such as error codes or acronyms) and semantic paraphrases both surface in the top-5 results."
     },
     {
       "title": "LangGraph Agentic Workflow",
       "source_type": "markdown",
-      "content": "# LangGraph Agentic Workflow\n\nThe agentic runtime uses a deterministic 3-node LangGraph `StateGraph`: `router`, `hybrid_rag`, and `webhook_tool`.\n\nFirst, the `router` node classifies incoming queries into either `rag` (documentary question answering) or `webhook` (operational SaaS action such as creating a ticket, sending an alert, or escalating to CRM).\n\nIn the `hybrid_rag` node, a mandatory citation guardrail enforces anti-hallucination: if retrieval returns zero chunks or no valid citations are attached, `CitationRequiredError` is raised and the `AgentRun` is marked as failed rather than returning an ungrounded answer."
+      "content": "# LangGraph Agentic Workflow\n\nThe agentic runtime uses a deterministic 3-node LangGraph `StateGraph`: `router`, `hybrid_rag`, and `webhook_tool`.\n\n## Deterministic Routing\n\nFirst, the `router` node classifies incoming queries into either `rag` (documentary question answering) or `webhook` (operational SaaS action such as creating a ticket, sending an alert, or escalating to CRM).\n\n## Mandatory Citation Guardrail\n\nIn the `hybrid_rag` node, a mandatory citation guardrail enforces anti-hallucination: if retrieval returns zero chunks or no valid citations are attached, `CitationRequiredError` is raised and the `AgentRun` is marked as failed rather than returning an ungrounded answer."
     },
     {
       "title": "Redis Semantic Cache",
       "source_type": "markdown",
-      "content": "# Redis Semantic Cache\n\nTo reduce redundant LLM inference calls and lower tail latency, AgentFlow Studio uses a Redis-backed semantic cache (`RedisSemanticCacheAdapter`). Each incoming RAG query embedding is compared against recently cached query embeddings using cosine similarity.\n\nWhen the similarity score meets or exceeds the configured threshold (`0.92` by default) within the TTL window (`3600` seconds), the cached answer is returned immediately with `cache_hit=true`, bypassing the LLM generation step and saving prompt and completion tokens."
+      "content": "# Redis Semantic Cache\n\nTo reduce redundant LLM inference calls and lower tail latency, AgentFlow Studio uses a Redis-backed semantic cache (`RedisSemanticCacheAdapter`).\n\n## Similarity Matching\n\nEach incoming RAG query embedding is compared against recently cached query embeddings using cosine similarity (`max_scan=200` keys in the namespace list).\n\n## TTL and Cache Hits\n\nWhen the similarity score meets or exceeds the configured threshold (`0.92` default in the adapter, `0.70` configurable via `SEMANTIC_CACHE_THRESHOLD`) within the TTL window (`3600` seconds), the cached answer is returned immediately with `cache_hit=true`, bypassing the LLM generation step and saving prompt and completion tokens."
     },
     {
       "title": "Webhook Idempotency and DLQ",
       "source_type": "markdown",
-      "content": "# Webhook Idempotency and DLQ\n\nOperational actions routed to `webhook_tool` are dispatched through `RedisWebhookAdapter`, which guarantees at-most-once delivery semantics per `idempotency_key` stored in Redis with a 24-hour TTL.\n\nTransient HTTP failures (5xx responses or network timeouts) trigger exponential backoff retries (`base_delay_s * 2**attempt`, up to `max_retries=3`). If all retry attempts fail, the failed event payload is pushed to a Redis Dead-Letter Queue (DLQ) list for later inspection and replay."
+      "content": "# Webhook Idempotency and DLQ\n\nOperational actions routed to `webhook_tool` are dispatched through `RedisWebhookAdapter`, which guarantees at-most-once delivery semantics per `idempotency_key` stored in Redis with a 24-hour TTL (`86400` seconds).\n\n## Exponential Backoff and Dead-Letter Queue\n\nTransient HTTP failures (5xx responses or network timeouts) trigger exponential backoff retries (`base_delay_s * 2**attempt`, up to `max_retries=3`). If all retry attempts fail, the failed event payload is pushed to a Redis Dead-Letter Queue (DLQ) list (`agentflow:webhook:dlq`) for later inspection and replay."
     },
     {
       "title": "LLMOps Observability",
       "source_type": "markdown",
-      "content": "# LLMOps Observability\n\nAgentFlow Studio exposes Prometheus metrics at `/metrics` and ships with a pre-provisioned Grafana dashboard (`agentflow-overview.json`).\n\nTracked metrics include request counts by route and status, end-to-end latency histograms (used to compute P50 and P95 latency), prompt and completion token counters, semantic cache hit/miss counters, and webhook delivery/DLQ error counters."
+      "content": "# LLMOps Observability\n\nAgentFlow Studio exposes Prometheus metrics at `/metrics` and ships with a pre-provisioned Grafana dashboard (`agentflow-overview.json`, UID `agentflow-llmops-overview`).\n\n## Tracked Prometheus Metrics\n\nTracked metrics include request counts by route and status (`agentflow_requests_total`), end-to-end latency histograms (`agentflow_request_latency_seconds` used to compute P50 and P95 latency), prompt and completion token counters (`agentflow_tokens_total`), semantic cache hit/miss counters, and webhook delivery/DLQ error counters."
+    },
+    {
+      "title": "Document Parsing and Semantic Chunking",
+      "source_type": "markdown",
+      "content": "# Document Parsing and Semantic Chunking\n\nThe ingestion pipeline accepts Markdown, plain text, and PDF files through `PdfAndMarkdownParser`, which extracts text pages from PDF binaries using `pypdf`.\n\n## Chunking Parameters\n\nExtracted text is segmented by `chunk_text` in the domain service `chunking.py` using `ChunkingConfig` defaults: `chunk_size=500` characters, `chunk_overlap=50` characters, and `min_chunk_size=20` characters.\n\n## Heading-Aware Markdown Splitting\n\nFor Markdown documents, splitting preserves heading boundaries (`#` through `######`) before falling back to paragraph and sentence boundaries, preventing headings from being detached from their paragraphs."
+    },
+    {
+      "title": "FastAPI REST and SSE Streaming API",
+      "source_type": "markdown",
+      "content": "# FastAPI REST and SSE Streaming API\n\nThe inbound HTTP adapter in `main.py` exposes FastAPI endpoints for document ingestion (`/ingest` and `/ingest/file`), synchronous execution (`/query`), streaming execution (`/query/stream`), health checks (`/health`), and Prometheus scraping (`/metrics`).\n\n## Server-Sent Events Protocol\n\nThe `/query/stream` endpoint returns a `text/event-stream` `StreamingResponse` with `X-Accel-Buffering: no` so Nginx forwards events immediately without buffering. Each run emits ordered SSE events: `step` for each LangGraph node trace, `answer` with grounded text and citations, and `done` with final status and token usage."
+    },
+    {
+      "title": "Docker Compose and Nginx Deployment",
+      "source_type": "markdown",
+      "content": "# Docker Compose and Nginx Deployment\n\nAgentFlow Studio deploys as a 6-service Docker Compose stack with zero cloud spend: `pgvector/pgvector:pg16` on port `5432`, `redis:7-alpine` on port `6379`, FastAPI backend on port `8000`, React + Nginx frontend on port `5173`, Prometheus on port `9090`, and Grafana on port `3000`.\n\n## Multi-Stage Builds and Reverse Proxy\n\nThe backend Dockerfile uses a multi-stage `python:3.12-slim` image with `uv sync --frozen --no-dev` and runs as a non-root `appuser`. Nginx serves the static Vite bundle and proxies `/api/` requests directly to the FastAPI container."
+    },
+    {
+      "title": "Pluggable LLM and Embedding Providers",
+      "source_type": "markdown",
+      "content": "# Pluggable LLM and Embedding Providers\n\nBecause LLM generation and vector embeddings sit behind strict domain protocols (`LLMPort` and `EmbeddingPort`), providers are swappable via environment variables without modifying domain or application logic.\n\n## Supported LLM Adapters\n\n`LLM_PROVIDER` selects `GeminiLLMAdapter` (Google Gemini Free Tier, default model `gemini-3-flash-preview`), `OllamaLLMAdapter` (local Ollama on port `11434`, default `llama3.2:3b`), or `MockLLMAdapter` for deterministic zero-cost CI runs.\n\n## Supported Embedding Adapters\n\n`EmbeddingPort` ships with `DeterministicEmbeddingAdapter` (384-d signed feature hashing for offline CI), `OllamaEmbeddingAdapter` (`nomic-embed-text`), and optional `SentenceTransformerEmbeddingAdapter` (`BAAI/bge-small-en-v1.5`)."
+    },
+    {
+      "title": "Frontend Trace Inspector and Metrics UI",
+      "source_type": "markdown",
+      "content": "# Frontend Trace Inspector and Metrics UI\n\nThe AgentFlow Studio web workspace organizes four interactive React 19 panels: `DocumentUploadPanel`, `ChatPanel`, `TraceInspector`, and `MetricsPanel`.\n\n## Clickable Citations and Execution Trace\n\nInside `ChatPanel`, assistant answers render Markdown with clickable citation badges showing document title, relevance score, and source excerpt. Alongside the chat, `TraceInspector` displays the ordered LangGraph execution timeline (`router` followed by `hybrid_rag` or `webhook_tool`) with per-node millisecond latency and token counts."
+    },
+    {
+      "title": "CI Quality Gates and TDD Strategy",
+      "source_type": "markdown",
+      "content": "# CI Quality Gates and TDD Strategy\n\nEvery push and pull request runs a 3-job GitHub Actions pipeline defined in `.github/workflows/ci.yml` covering backend quality, frontend builds, and Docker image verification.\n\n## Automated Verification Checks\n\nThe backend job enforces `ruff check .`, `ruff format --check .`, strict `mypy backend/src`, `pytest --cov=agentflow`, and the deterministic `scripts/benchmark.py --ci-smoke` gate. The frontend job validates TypeScript types (`npm run lint`), Vitest unit tests (`npm test`), and Vite production bundling (`npm run build`)."
     }
   ],
   "queries": [
@@ -38,7 +68,8 @@
       "expected_route": "rag",
       "expected_doc_title": "AgentFlow Architecture Overview",
       "expected_keywords": ["domain", "application", "adapters"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-02",
@@ -46,7 +77,8 @@
       "expected_route": "rag",
       "expected_doc_title": "AgentFlow Architecture Overview",
       "expected_keywords": ["React", "TypeScript", "Vite"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-03",
@@ -54,7 +86,8 @@
       "expected_route": "rag",
       "expected_doc_title": "AgentFlow Architecture Overview",
       "expected_keywords": ["Document", "Query", "AgentRun"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-04",
@@ -62,7 +95,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Hybrid RAG and RRF Retrieval",
       "expected_keywords": ["Reciprocal Rank Fusion", "RRF", "pgvector"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-05",
@@ -70,7 +104,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Hybrid RAG and RRF Retrieval",
       "expected_keywords": ["k=60", "RRF"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-06",
@@ -78,7 +113,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Hybrid RAG and RRF Retrieval",
       "expected_keywords": ["tsvector", "plainto_tsquery", "ts_rank"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-07",
@@ -86,7 +122,8 @@
       "expected_route": "rag",
       "expected_doc_title": "LangGraph Agentic Workflow",
       "expected_keywords": ["router", "hybrid_rag", "webhook_tool"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-08",
@@ -94,7 +131,8 @@
       "expected_route": "rag",
       "expected_doc_title": "LangGraph Agentic Workflow",
       "expected_keywords": ["CitationRequiredError", "failed"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-09",
@@ -102,7 +140,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Redis Semantic Cache",
       "expected_keywords": ["0.92", "similarity"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-10",
@@ -110,7 +149,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Redis Semantic Cache",
       "expected_keywords": ["3600", "TTL"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-11",
@@ -118,7 +158,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Webhook Idempotency and DLQ",
       "expected_keywords": ["idempotency_key", "TTL"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-12",
@@ -126,7 +167,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Webhook Idempotency and DLQ",
       "expected_keywords": ["Dead-Letter Queue", "DLQ"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-13",
@@ -134,7 +176,8 @@
       "expected_route": "rag",
       "expected_doc_title": "Webhook Idempotency and DLQ",
       "expected_keywords": ["max_retries=3", "backoff"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-14",
@@ -142,7 +185,8 @@
       "expected_route": "rag",
       "expected_doc_title": "LLMOps Observability",
       "expected_keywords": ["/metrics", "Prometheus"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-15",
@@ -150,15 +194,62 @@
       "expected_route": "rag",
       "expected_doc_title": "LLMOps Observability",
       "expected_keywords": ["agentflow-overview.json", "Grafana"],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-16",
-      "question": "What LLMOps metrics are tracked by the observability stack?",
+      "question": "What default chunk_size and chunk_overlap values does ChunkingConfig use?",
       "expected_route": "rag",
-      "expected_doc_title": "LLMOps Observability",
-      "expected_keywords": ["latency", "token", "cache"],
-      "is_cache_candidate": false
+      "expected_doc_title": "Document Parsing and Semantic Chunking",
+      "expected_keywords": ["chunk_size=500", "chunk_overlap=50"],
+      "is_cache_candidate": false,
+      "cache_type": null
+    },
+    {
+      "id": "rag-17",
+      "question": "Which SSE event types are emitted by the /query/stream endpoint?",
+      "expected_route": "rag",
+      "expected_doc_title": "FastAPI REST and SSE Streaming API",
+      "expected_keywords": ["step", "answer", "done"],
+      "is_cache_candidate": false,
+      "cache_type": null
+    },
+    {
+      "id": "rag-18",
+      "question": "Which six Docker Compose services run in the local AgentFlow Studio stack?",
+      "expected_route": "rag",
+      "expected_doc_title": "Docker Compose and Nginx Deployment",
+      "expected_keywords": ["pgvector", "redis", "Prometheus", "Grafana"],
+      "is_cache_candidate": false,
+      "cache_type": null
+    },
+    {
+      "id": "rag-19",
+      "question": "Which LLM adapters can be selected through the LLM_PROVIDER environment variable?",
+      "expected_route": "rag",
+      "expected_doc_title": "Pluggable LLM and Embedding Providers",
+      "expected_keywords": ["GeminiLLMAdapter", "OllamaLLMAdapter", "MockLLMAdapter"],
+      "is_cache_candidate": false,
+      "cache_type": null
+    },
+    {
+      "id": "rag-20",
+      "question": "What information does the TraceInspector component display in the React UI?",
+      "expected_route": "rag",
+      "expected_doc_title": "Frontend Trace Inspector and Metrics UI",
+      "expected_keywords": ["TraceInspector", "latency", "token"],
+      "is_cache_candidate": false,
+      "cache_type": null
+    },
+    {
+      "id": "rag-21",
+      "question": "Which automated quality checks run in the GitHub Actions backend CI job?",
+      "expected_route": "rag",
+      "expected_doc_title": "CI Quality Gates and TDD Strategy",
+      "expected_keywords": ["ruff", "mypy", "pytest"],
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "rag-cache-01",
@@ -166,31 +257,35 @@
       "expected_route": "rag",
       "expected_doc_title": "AgentFlow Architecture Overview",
       "expected_keywords": ["domain", "application", "adapters"],
-      "is_cache_candidate": true
+      "is_cache_candidate": true,
+      "cache_type": "exact"
     },
     {
       "id": "rag-cache-02",
-      "question": "What smoothing constant k is used in Reciprocal Rank Fusion?",
-      "expected_route": "rag",
-      "expected_doc_title": "Hybrid RAG and RRF Retrieval",
-      "expected_keywords": ["k=60", "RRF"],
-      "is_cache_candidate": true
-    },
-    {
-      "id": "rag-cache-03",
       "question": "What are the three nodes in the LangGraph StateGraph workflow?",
       "expected_route": "rag",
       "expected_doc_title": "LangGraph Agentic Workflow",
       "expected_keywords": ["router", "hybrid_rag", "webhook_tool"],
-      "is_cache_candidate": true
+      "is_cache_candidate": true,
+      "cache_type": "exact"
+    },
+    {
+      "id": "rag-cache-03",
+      "question": "Which smoothing constant k does Reciprocal Rank Fusion use?",
+      "expected_route": "rag",
+      "expected_doc_title": "Hybrid RAG and RRF Retrieval",
+      "expected_keywords": ["k=60", "RRF"],
+      "is_cache_candidate": true,
+      "cache_type": "paraphrase"
     },
     {
       "id": "rag-cache-04",
-      "question": "What cosine similarity threshold does RedisSemanticCacheAdapter use by default?",
+      "question": "What is the default cosine similarity threshold in RedisSemanticCacheAdapter?",
       "expected_route": "rag",
       "expected_doc_title": "Redis Semantic Cache",
       "expected_keywords": ["0.92", "similarity"],
-      "is_cache_candidate": true
+      "is_cache_candidate": true,
+      "cache_type": "paraphrase"
     },
     {
       "id": "wh-01",
@@ -198,7 +293,8 @@
       "expected_route": "webhook",
       "expected_doc_title": null,
       "expected_keywords": [],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "wh-02",
@@ -206,7 +302,8 @@
       "expected_route": "webhook",
       "expected_doc_title": null,
       "expected_keywords": [],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "wh-03",
@@ -214,7 +311,8 @@
       "expected_route": "webhook",
       "expected_doc_title": null,
       "expected_keywords": [],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     },
     {
       "id": "wh-04",
@@ -222,7 +320,8 @@
       "expected_route": "webhook",
       "expected_doc_title": null,
       "expected_keywords": [],
-      "is_cache_candidate": false
+      "is_cache_candidate": false,
+      "cache_type": null
     }
   ]
 }

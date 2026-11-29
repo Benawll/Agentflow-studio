@@ -163,3 +163,28 @@ def test_query_validation_error_returns_422() -> None:
     client = TestClient(create_app())
     resp = client.post("/query", json={"text": "   ", "top_k": 5})
     assert resp.status_code == 422
+
+
+def test_similar_and_accented_queries_hit_semantic_cache_and_metrics() -> None:
+    client = TestClient(create_app())
+    ingest_resp = client.post(
+        "/ingest",
+        json={
+            "title": "Resume Guide",
+            "source_type": "markdown",
+            "content": "AgentFlow Studio provides semantic caching and hybrid retrieval.",
+        },
+    )
+    assert ingest_resp.status_code == 201
+
+    first = client.post("/query", json={"text": "What is AgentFlow Studio?", "top_k": 3})
+    assert first.status_code == 200
+    assert first.json()["cache_hit"] is False
+
+    similar = client.post("/query", json={"text": "Explain AgentFlow Studio", "top_k": 3})
+    assert similar.status_code == 200
+    assert similar.json()["cache_hit"] is True
+
+    metrics_body = client.get("/metrics").text
+    assert "agentflow_cache_hits_total 1.0" in metrics_body
+    assert "agentflow_cache_misses_total 1.0" in metrics_body
